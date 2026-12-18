@@ -1,0 +1,76 @@
+<!-- フェルトデザインの動き（スライディング ピル、ふわっと表示）。元に戻すときはこのファイルと felt.css を消す -->
+<script>
+(function () {
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.documentElement.classList.add('felt-js');
+
+  /* ---- スライディング ピル（ヘッダーのメニュー） ---- */
+  function setupPill() {
+    var menu = document.getElementById('menu');
+    if (!menu) return;
+    var links = Array.prototype.slice.call(menu.querySelectorAll('a'));
+    if (!links.length) return;
+    var pill = document.createElement('span');
+    pill.className = 'felt-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    menu.insertBefore(pill, menu.firstChild);
+
+    var path = location.pathname;
+    var home = links.filter(function (a) { return a.getAttribute('href') === '/' || a.pathname === '/'; })[0];
+    var active = links.filter(function (a) {
+      return a.host === location.host && a.pathname !== '/' && path.indexOf(a.pathname) === 0;
+    })[0] || (path === '/' || /^\/page\//.test(path) ? home : null);
+    if (active) active.classList.add('felt-on');
+
+    function moveTo(a, instant) {
+      if (!a) { pill.classList.remove('is-ready'); return; }
+      var m = menu.getBoundingClientRect(), r = a.getBoundingClientRect();
+      if (instant || reduce) pill.style.transition = 'none';
+      pill.style.width = r.width + 'px';
+      pill.style.setProperty('--pill-x', (r.left - m.left + menu.scrollLeft) + 'px');
+      pill.style.setProperty('--pill-y', (r.top - m.top + menu.scrollTop + r.height / 2) + 'px');
+      pill.classList.add('is-ready');
+      if (instant || reduce) { pill.offsetWidth; pill.style.transition = ''; }
+      else {
+        pill.classList.add('is-moving');
+        clearTimeout(pill._t);
+        pill._t = setTimeout(function () { pill.classList.remove('is-moving'); }, 180);
+      }
+    }
+    moveTo(active, true);
+    links.forEach(function (a) {
+      a.addEventListener('mouseenter', function () { moveTo(a); });
+      a.addEventListener('focus', function () { moveTo(a); });
+      a.addEventListener('touchstart', function () { moveTo(a); }, { passive: true });
+    });
+    menu.addEventListener('mouseleave', function () { moveTo(active); });
+    menu.addEventListener('focusout', function (e) { if (!menu.contains(e.relatedTarget)) moveTo(active); });
+    window.addEventListener('resize', function () { moveTo(active, true); });
+    menu.addEventListener('scroll', function () { moveTo(active, true); }, { passive: true });
+  }
+
+  /* ---- スクロールでふわっと表示 ---- */
+  function setupReveal() {
+    if (reduce || !('IntersectionObserver' in window)) return;
+    var sel = '.home-card, .home-feature, .popular-card, .category-card, .post-entry, .related-card, .chat-bubble, .post-content h2, .post-content table, .answer-box';
+    var els = document.querySelectorAll(sel);
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('felt-in'); io.unobserve(en.target); }
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    var vh = window.innerHeight;
+    Array.prototype.forEach.call(els, function (el, i) {
+      // 最初から画面に入っているものは、すぐ出す（読み込み直後に空白を作らない）
+      if (el.getBoundingClientRect().top < vh * 0.9) return;
+      el.classList.add('felt-reveal');
+      el.style.setProperty('--felt-delay', ((i % 4) * 0.06) + 's');
+      io.observe(el);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { setupPill(); setupReveal(); });
+  } else { setupPill(); setupReveal(); }
+})();
+</script>
